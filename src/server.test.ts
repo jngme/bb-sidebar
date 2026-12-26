@@ -1611,6 +1611,39 @@ describe("automatic settle evaluation", () => {
     ).resolves.toEqual({ rows: [] });
   });
 
+  it("settles each thread by its own environment's PR in a shared batch", async () => {
+    const recent = Date.now() - 60_000;
+    const idle = (id: string, environmentId: string) =>
+      makeThreadResponse({
+        id,
+        environmentId,
+        createdAt: recent,
+        updatedAt: recent,
+        latestAttentionAt: recent,
+        status: "idle",
+      });
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "bb-sidebar",
+      sdk: {
+        threads: {
+          list: async () => [idle("thr_open", "env_open"), idle("thr_merged", "env_merged")],
+        },
+        plugins: {
+          callRpc: pullRequestRows((environmentId) =>
+            availablePullRequest(environmentId === "env_merged" ? "merged" : "open"),
+          ),
+        },
+      },
+    });
+    await plugin(bb);
+    disposers.push(() => harness.lifecycle.dispose());
+
+    await expect(
+      harness.behavior.callRpc("evaluateAutoSettle", {}),
+    ).resolves.toEqual({ changedThreadIds: ["thr_merged"] });
+    expect(harness.inspection.sdk.callsTo("plugins.callRpc")).toHaveLength(1);
+  });
+
   it("splits PR lookups into batches of 200 and keeps threads when a batch fails", async () => {
     const old = Date.now() - 4 * 24 * 60 * 60 * 1_000;
     const threads = Array.from({ length: 201 }, (_, index) =>

@@ -11,7 +11,6 @@ import {
   autoSettleNeedsPullRequest,
   decideAutoSettle,
   parseAutoSettleAfterDays,
-  type AutoSettlePullRequest,
   type SettledOverride,
 } from "./auto-settle";
 import { loadAutoSettlePullRequests } from "./auto-settle-pull-requests";
