@@ -97,6 +97,19 @@ function availablePullRequest(
   };
 }
 
+/** A `plugins.callRpc` stub answering the PR plugin's keyed read. */
+function pullRequestRows(
+  rowFor: (environmentId: string) => unknown,
+) {
+  return async (args: { method: string; input?: unknown }) => {
+    if (args.method !== "pullRequests") throw new Error(`unexpected ${args.method}`);
+    const { keys } = args.input as { keys: string[] };
+    const rows: Record<string, unknown> = {};
+    for (const key of keys) rows[key] = await rowFor(key);
+    return rows;
+  };
+}
+
 afterEach(async () => {
   await Promise.all(disposers.splice(0).map((dispose) => dispose()));
 });
@@ -1462,8 +1475,8 @@ describe("automatic settle evaluation", () => {
             }),
           ],
         },
-        environments: {
-          pullRequest: async () => availablePullRequest("merged"),
+        plugins: {
+          callRpc: pullRequestRows(() => availablePullRequest("merged")),
         },
       },
     });
@@ -1473,9 +1486,13 @@ describe("automatic settle evaluation", () => {
     await expect(
       harness.behavior.callRpc("evaluateAutoSettle", {}),
     ).resolves.toEqual({ changedThreadIds: ["thr_a", "thr_b"] });
-    expect(
-      harness.inspection.sdk.callsTo("environments.pullRequest"),
-    ).toHaveLength(1);
+    expect(harness.inspection.sdk.callsTo("plugins.callRpc")).toEqual([
+      [expect.objectContaining({
+        pluginId: "bb--github-pr-status",
+        method: "pullRequests",
+        input: { keys: [environmentId] },
+      })],
+    ]);
   });
 
   it("queues one policy pass when settings change during evaluation", async () => {
@@ -1500,13 +1517,13 @@ describe("automatic settle evaluation", () => {
       pluginId: "bb-sidebar",
       sdk: {
         threads: { list: async () => [thread] },
-        environments: {
-          pullRequest: async () => {
+        plugins: {
+          callRpc: pullRequestRows(() => {
             pullRequestCalls += 1;
             return pullRequestCalls === 1
               ? firstPullRequest
               : availablePullRequest("merged");
-          },
+          }),
         },
       },
     });
@@ -1574,8 +1591,8 @@ describe("automatic settle evaluation", () => {
             }),
           ],
         },
-        environments: {
-          pullRequest: async () => availablePullRequest(pullRequestState),
+        plugins: {
+          callRpc: pullRequestRows(() => availablePullRequest(pullRequestState)),
         },
       },
     });
@@ -1592,6 +1609,50 @@ describe("automatic settle evaluation", () => {
     await expect(
       harness.behavior.callRpc("listLifecycle", {}),
     ).resolves.toEqual({ rows: [] });
+  });
+
+  it("splits PR lookups into batches of 200 and keeps threads when a batch fails", async () => {
+    const old = Date.now() - 4 * 24 * 60 * 60 * 1_000;
+    const threads = Array.from({ length: 201 }, (_, index) =>
+      makeThreadResponse({
+        id: `thr_${index}`,
+        environmentId: `env_${index}`,
+        createdAt: old,
+        updatedAt: old,
+        latestAttentionAt: old,
+        status: "idle",
+      }),
+    );
+    let calls = 0;
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "bb-sidebar",
+      sdk: {
+        threads: { list: async () => threads },
+        plugins: {
+          callRpc: async (args: { input?: unknown }) => {
+            calls += 1;
+            if (calls === 2) throw new Error("plugin unavailable");
+            const { keys } = args.input as { keys: string[] };
+            return Object.fromEntries(keys.map((key) => [key, { outcome: "absent" }]));
+          },
+        },
+      },
+    });
+    await plugin(bb);
+    disposers.push(() => harness.lifecycle.dispose());
+
+    const { changedThreadIds } = (await harness.behavior.callRpc(
+      "evaluateAutoSettle",
+      {},
+    )) as { changedThreadIds: string[] };
+    const batches = harness.inspection.sdk
+      .callsTo("plugins.callRpc")
+      .map(([args]) => (args as { input: { keys: string[] } }).input.keys.length);
+    expect(batches).toEqual([200, 1]);
+    // The failed batch's thread is old enough to settle, but an unknown PR
+    // is no evidence there is none open, so it stays.
+    expect(changedThreadIds).toHaveLength(200);
+    expect(changedThreadIds).not.toContain("thr_200");
   });
 
   it("clears policy-owned settled state when the user pins the thread", async () => {
