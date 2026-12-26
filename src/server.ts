@@ -11,9 +11,9 @@ import {
   autoSettleNeedsPullRequest,
   decideAutoSettle,
   parseAutoSettleAfterDays,
-  type AutoSettlePullRequest,
   type SettledOverride,
 } from "./auto-settle";
+import { loadAutoSettlePullRequests } from "./auto-settle-pull-requests";
 import { registerSettleCli } from "./settle-cli";
 import { runThreadTasks } from "./thread-tasks";
 import {
@@ -984,39 +984,6 @@ export default async function plugin(bb: BbPluginApi) {
     return threads;
   };
 
-  const loadPullRequests = async (environmentIds: readonly string[]) => {
-    const results = new Map<string, AutoSettlePullRequest>();
-    let nextIndex = 0;
-    const workers = Array.from(
-      { length: Math.min(4, environmentIds.length) },
-      async () => {
-        while (nextIndex < environmentIds.length) {
-          const environmentId = environmentIds[nextIndex++]!;
-          try {
-            const result = await bb.sdk.environments.pullRequest({
-              environmentId,
-            });
-            if (result.outcome === "available") {
-              results.set(environmentId, {
-                outcome: "available",
-                state: result.pullRequest.state,
-                updatedAt: result.pullRequest.updatedAt,
-              });
-            } else if (result.outcome === "absent") {
-              results.set(environmentId, { outcome: "absent" });
-            } else {
-              results.set(environmentId, { outcome: "unknown" });
-            }
-          } catch {
-            results.set(environmentId, { outcome: "unknown" });
-          }
-        }
-      },
-    );
-    await Promise.all(workers);
-    return results;
-  };
-
   /**
    * Release what a settled thread was still holding. `"everything"` is a
    * manual settle: every terminal, forced, and the processes on ports the
@@ -1137,6 +1104,7 @@ export default async function plugin(bb: BbPluginApi) {
       return policyEvaluation;
     }
     const evaluation = (async () => {
+      const startedAt = Date.now();
       const configured = readSidebarSettings();
       const threads = await loadPolicyThreads();
       const lifecycleByThreadId = new Map(
@@ -1158,7 +1126,8 @@ export default async function plugin(bb: BbPluginApi) {
           }),
         ),
       ];
-      const pullRequests = await loadPullRequests(environmentIds);
+      const lookup = await loadAutoSettlePullRequests(bb, environmentIds);
+      const pullRequests = lookup.pullRequests;
       const now = Date.now();
       const policySettings = {
         afterDays: parseAutoSettleAfterDays(
@@ -1186,6 +1155,12 @@ export default async function plugin(bb: BbPluginApi) {
           ? []
           : [{ decision, row, threadId: thread.id }];
       });
+      bb.log.info(
+        `Auto-settle pass: ${threads.length} threads, ` +
+          `${environmentIds.length} PR lookups in ${lookup.calls} calls ` +
+          `(${lookup.failedBatches} failed), ${changes.length} changes, ` +
+          `${Date.now() - startedAt} ms`,
+      );
       if (changes.length === 0) return [];
       applyPolicyChanges(changes, now);
       const changedThreadIds = changes.map((change) => change.threadId);
