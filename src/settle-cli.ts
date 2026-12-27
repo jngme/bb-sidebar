@@ -47,11 +47,14 @@ export interface SettleCliActions {
 
 type Thread = Awaited<ReturnType<BbPluginApi["sdk"]["threads"]["get"]>>;
 
-/** The same live work the sidebar refuses to settle. */
+/**
+ * The same live work the sidebar refuses to settle. A pending thread counts
+ * only through its queued first message: bb starts it no other way, so with
+ * nothing queued it never runs.
+ */
 function isWorking(thread: Thread): boolean {
   return (
     thread.status === "active" ||
-    thread.status === "pending" ||
     thread.status === "starting" ||
     thread.status === "stopping" ||
     thread.activeBackgroundAgentCount > 0 ||

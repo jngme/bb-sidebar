@@ -65,6 +65,9 @@ cancels it. Once the settle commits, cancellation cannot undo cleanup; use
 - `settle` refuses a thread that is still working: a running turn, queued
   messages, or background agents. Wait for the thread to go idle first. A
   thread can use `--when-idle` to request settling after its turn finishes.
+- A thread that never started (`pending` with no queued messages) counts as
+  finished: `settle` and `--when-idle` both shelve it. Its bb status stays
+  `pending`; `bb thread archive` takes it out of bb's default thread counts.
 - Settling a thread does not archive it. Use `bb thread archive` for that.
 - A settled child thread leaves its parent's child list for the Settled
   shelf, and `unsettle` puts it back under its parent. Its parent link in bb

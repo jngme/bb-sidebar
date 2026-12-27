@@ -24,13 +24,14 @@ export function registerDeferredSettle(
       cancel(threadId);
       return false;
     }
-    if (thread.status !== "idle" || thread.queuedMessageCount > 0 || thread.activeBackgroundAgentCount > 0) return false;
+    // Pending with nothing queued is a thread that never started and never will.
+    if ((thread.status !== "idle" && thread.status !== "pending") || thread.queuedMessageCount > 0 || thread.activeBackgroundAgentCount > 0) return false;
     // The list projection includes background commands and pending interactions;
     // threads.get alone does not. Missing data never permits cleanup.
     for (let offset = 0; ; offset += 500) {
       const page = await bb.sdk.threads.list({ projectId: thread.projectId, includeHidden: true, limit: 500, offset });
       const row = page.find((candidate) => candidate.id === threadId);
-      if (row) return row.status === "idle" && row.runtime.displayStatus === "idle" && row.queuedWork === "none" &&
+      if (row) return row.status === thread.status && row.runtime.displayStatus === thread.status && row.queuedWork === "none" &&
         !row.hasPendingInteraction && Object.values(row.activity).every((count) => count === 0);
       if (page.length < 500) return false;
     }
