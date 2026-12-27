@@ -28,7 +28,8 @@ settle    Move threads to the Settled shelf, as the sidebar's Settle action
 unsettle  Return settled threads to the inbox, as the sidebar's Restore
           action does. A thread that is not settled is left alone.
 
---when-idle records a durable request; settle runs after the turn finishes.
+--when-idle records a durable request; settle runs after the turn finishes,
+or within a minute for a thread that never started (pending, nothing queued).
 New messages, failed turns, or pending interactions cancel that request.
 cancel-settle withdraws a pending request without stopping the thread.
 settle-status reports whether a request is pending.
@@ -47,11 +48,14 @@ export interface SettleCliActions {
 
 type Thread = Awaited<ReturnType<BbPluginApi["sdk"]["threads"]["get"]>>;
 
-/** The same live work the sidebar refuses to settle. */
+/**
+ * The same live work the sidebar refuses to settle. A pending thread counts
+ * only through its queued first message: bb starts it no other way, so with
+ * nothing queued it never runs.
+ */
 function isWorking(thread: Thread): boolean {
   return (
     thread.status === "active" ||
-    thread.status === "pending" ||
     thread.status === "starting" ||
     thread.status === "stopping" ||
     thread.activeBackgroundAgentCount > 0 ||

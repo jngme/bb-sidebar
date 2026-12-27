@@ -815,6 +815,28 @@ describe("sidebar CLI", () => {
     ]);
   });
 
+  it("settles a thread that never started, but not one whose first message is still queued", async () => {
+    const harness = await loadCliPlugin({
+      thr_never: { status: "pending", queuedMessageCount: 0 },
+      thr_scheduled: { status: "pending", queuedMessageCount: 1 },
+    });
+
+    await expect(
+      harness.behavior.runCli(["settle", "thr_never", "thr_scheduled"]),
+    ).resolves.toMatchObject({
+      exitCode: 1,
+      stdout: "settled thr_never\n",
+      stderr:
+        "settle failed for thr_scheduled: still working; settle it once it is idle\n",
+    });
+    expect(await lifecycleRows(harness)).toEqual([
+      expect.objectContaining({
+        threadId: "thr_never",
+        settledOverride: "settled",
+      }),
+    ]);
+  });
+
   it.each([
     [["settle"], "Missing thread id"],
     [["settle", "not-a-thread"], 'Invalid thread id: "not-a-thread"'],
@@ -922,6 +944,18 @@ describe("deferred settle", () => {
     t.setCommands(0); t.setInteraction(false); t.setThread({ queuedMessageCount: 0, activeBackgroundAgentCount: 0 });
     await t.harness.behavior.runSchedule("deferred-settle");
     expect(await t.status()).toContain("no pending settle");
+  });
+
+  it("settles a pending thread once its first message is deleted", async () => {
+    const t = await setup();
+    t.setThread({ status: "pending", queuedMessageCount: 1 });
+    await t.request();
+    await t.harness.behavior.runSchedule("deferred-settle");
+    expect(await t.status()).toContain("settle pending");
+    t.setThread({ queuedMessageCount: 0 });
+    await t.harness.behavior.runSchedule("deferred-settle");
+    expect(await t.status()).toContain("no pending settle");
+    expect(await t.harness.behavior.callRpc("listLifecycle", {})).toMatchObject({ rows: [{ threadId: "thr_1", settledOverride: "settled" }] });
   });
 
   it("preserves intent across reload and completes from the fallback sweep", async () => {
