@@ -28,7 +28,8 @@ settle    Move threads to the Settled shelf, as the sidebar's Settle action
 unsettle  Return settled threads to the inbox, as the sidebar's Restore
           action does. A thread that is not settled is left alone.
 
---when-idle records a durable request; settle runs after the turn finishes.
+--when-idle records a durable request; settle runs after the turn finishes,
+or within a minute for a thread that never started (pending, nothing queued).
 New messages, failed turns, or pending interactions cancel that request.
 cancel-settle withdraws a pending request without stopping the thread.
 settle-status reports whether a request is pending.
