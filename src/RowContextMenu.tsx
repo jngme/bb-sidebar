@@ -2,7 +2,6 @@ import { useRef, useState, type ReactNode } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
   experimental_useSidebarThreadActions as useSidebarThreadActions,
-  experimental_useSidebarThreads as useSidebarThreads,
   useRpc,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
@@ -13,6 +12,7 @@ import { DeleteThreadDialog } from "./DeleteThreadDialog";
 import { Icon, type IconName } from "./components/Icon";
 import { cn } from "./lib/utils";
 import { usePortalScopeProps } from "./lib/portal-scope";
+import { useSharedSidebarThreads } from "./shared-sidebar-threads";
 import { ProjectActions } from "./ProjectContextMenu";
 import {
   canParkThread,
@@ -59,7 +59,7 @@ export function RowContextMenu({
   onRename?: () => void;
 }) {
   const actions = useSidebarThreadActions();
-  const { projects, threads } = useSidebarThreads();
+  const { projects, threads } = useSharedSidebarThreads();
   const project = projects.find((project) => project.id === thread.projectId);
   const portalScope = usePortalScopeProps();
   const rpc = useRpc<typeof bbSidebarRpcContract>();
@@ -201,7 +201,7 @@ export function RowContextMenu({
 }
 
 function CopySubmenu({ thread }: { thread: PluginSidebarThread }) {
-  const { projects } = useSidebarThreads();
+  const { projects } = useSharedSidebarThreads();
   const portalScope = usePortalScopeProps();
   const branchName = thread.environment?.branchName;
   const copy = (text: string) => {

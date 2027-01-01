@@ -26,6 +26,7 @@ import {
 import { cn } from "./lib/utils";
 import { Tooltip } from "./components/Tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "./components/Popover";
+import { SharedSidebarThreadsProvider } from "./shared-sidebar-threads";
 
 /**
  * The home for child threads the flat list hides: a chip in the thread header
@@ -39,7 +40,7 @@ export function SubagentsChip({
   threadId,
   isCompactViewport,
 }: PluginThreadHeaderActionProps) {
-  const { threads } = useSidebarThreads();
+  const { threads, projects } = useSidebarThreads();
   const actions = useSidebarThreadActions();
   const [open, setOpen] = useState(false);
   const sidebarSettings = useSidebarSettings();
@@ -130,15 +131,17 @@ export function SubagentsChip({
             </span>
           </div>
           <div className="min-h-0 overflow-y-auto">
-            <ChildThreadList
-              threads={children}
-              childrenByParent={childrenByParent}
-              variant="header"
-              onOpenThread={(childId) => {
-                setOpen(false);
-                actions.open(childId);
-              }}
-            />
+            <SharedSidebarThreadsProvider threads={threads} projects={projects}>
+              <ChildThreadList
+                threads={children}
+                childrenByParent={childrenByParent}
+                variant="header"
+                onOpenThread={(childId) => {
+                  setOpen(false);
+                  actions.open(childId);
+                }}
+              />
+            </SharedSidebarThreadsProvider>
           </div>
         </PopoverContent>
       </Popover>

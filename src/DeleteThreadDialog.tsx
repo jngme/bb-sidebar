@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  experimental_useSidebarThreads as useSidebarThreads,
   useBbContext,
   useBbNavigate,
   useRpc,
@@ -11,6 +10,7 @@ import { toast } from "sonner";
 import type { bbSidebarRpcContract } from "./server";
 import { threadDisplayTitle } from "./inbox";
 import { usePortalScopeProps } from "./lib/portal-scope";
+import { countDescendants, useSharedSidebarThreads } from "./shared-sidebar-threads";
 
 /**
  * The sidebar's own delete confirmation. bb's generic one says only "Delete
@@ -26,7 +26,7 @@ export function DeleteThreadDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { projects, threads } = useSidebarThreads();
+  const { projects, childIdsByParent } = useSharedSidebarThreads();
   const rpc = useRpc<typeof bbSidebarRpcContract>();
   const navigate = useBbNavigate();
   const context = useBbContext();
@@ -37,7 +37,7 @@ export function DeleteThreadDialog({
   const project = projects.find((candidate) => candidate.id === thread.projectId);
   const projectName = project && !project.isPersonal ? project.name : "Personal";
   const title = threadDisplayTitle(thread);
-  const childCount = countDescendants(thread.id, threads);
+  const childCount = open ? countDescendants(thread.id, childIdsByParent) : 0;
 
   const submit = async () => {
     if (submitting.current) return;
@@ -99,27 +99,4 @@ export function DeleteThreadDialog({
       </Dialog.Portal>
     </Dialog.Root>
   );
-}
-
-function countDescendants(rootId: string, threads: readonly PluginSidebarThread[]): number {
-  const childrenOf = new Map<string, string[]>();
-  for (const thread of threads) {
-    if (!thread.parentThreadId) continue;
-    const siblings = childrenOf.get(thread.parentThreadId);
-    if (siblings) siblings.push(thread.id);
-    else childrenOf.set(thread.parentThreadId, [thread.id]);
-  }
-  let count = 0;
-  const seen = new Set<string>([rootId]);
-  const pending = [rootId];
-  while (pending.length > 0) {
-    const current = pending.pop()!;
-    for (const childId of childrenOf.get(current) ?? []) {
-      if (seen.has(childId)) continue;
-      seen.add(childId);
-      count += 1;
-      pending.push(childId);
-    }
-  }
-  return count;
 }

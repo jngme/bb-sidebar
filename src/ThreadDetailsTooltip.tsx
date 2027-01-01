@@ -1,7 +1,6 @@
 import { useEffect, useId, useState, type ReactElement } from "react";
 import {
   experimental_useProviders as useProviders,
-  experimental_useSidebarThreads as useSidebarThreads,
   experimental_useSidebarThreadActions as useSidebarThreadActions,
   useRpc,
   useRealtime,
@@ -19,6 +18,7 @@ import { OpenPortDetails } from "./OpenPorts";
 import { ThreadPullRequestDetails } from "./ThreadPullRequests";
 import { compareChildThreads, useChildThreadDisplay } from "./ChildThreadDisplay";
 import { useSettledChildren } from "./settled-children";
+import { useSharedSidebarThreads } from "./shared-sidebar-threads";
 
 export function ThreadDetailsTooltip({
   thread,
@@ -29,23 +29,45 @@ export function ThreadDetailsTooltip({
   disabled: boolean;
   children: ReactElement;
 }) {
-  const { providers } = useProviders();
-  const { projects, threads } = useSidebarThreads();
-  const actions = useSidebarThreadActions();
-  const { call } = useRpc<typeof bbSidebarRpcContract>();
   const [iconRevision, setIconRevision] = useState(0);
   useRealtime(PROJECT_ICONS_CHANNEL, () => {
     setIconRevision((revision) => revision + 1);
   });
   const [open, setOpen] = useState(false);
+  const visible = open && !disabled;
+
+  // The card's body mounts only while it is open, so a closed row runs none
+  // of its reads: the list renders one of these per thread.
+  return (
+    <ThreadHoverCard
+      content={<ThreadDetails thread={thread} iconRevision={iconRevision} close={() => setOpen(false)} />}
+      open={visible}
+      onOpenChange={setOpen}
+    >
+      {children}
+    </ThreadHoverCard>
+  );
+}
+
+function ThreadDetails({
+  thread,
+  iconRevision,
+  close,
+}: {
+  thread: PluginSidebarThread;
+  iconRevision: number;
+  close: () => void;
+}) {
+  const { providers } = useProviders();
+  const { projects, threads } = useSharedSidebarThreads();
+  const actions = useSidebarThreadActions();
+  const { call } = useRpc<typeof bbSidebarRpcContract>();
   const [subthreadsExpanded, setSubthreadsExpanded] = useState(false);
   const subthreadsId = useId();
   const [execution, setExecution] = useState({ model: "Loading…", reasoningLevel: "" });
-  const visible = open && !disabled;
 
   useEffect(() => {
     setSubthreadsExpanded(false);
-    if (!visible) return;
     let cancelled = false;
     setExecution({ model: "Loading…", reasoningLevel: "" });
     void call("getThreadExecutionDetails", { threadId: thread.id }).then(
@@ -59,7 +81,7 @@ export function ThreadDetailsTooltip({
       },
     );
     return () => { cancelled = true; };
-  }, [call, thread.id, visible]);
+  }, [call, thread.id]);
 
   const { sort: childSort } = useChildThreadDisplay();
   const { isSettled } = useSettledChildren();
@@ -69,10 +91,10 @@ export function ThreadDetailsTooltip({
     thread.environment?.workspaceDisplayKind === "managed-worktree" ||
     thread.environment?.workspaceDisplayKind === "unmanaged-worktree";
   const status = thread.hasPendingInteraction ? "Needs you" : thread.indicatorLabel ?? "Idle";
-  const subthreads = visible ? threads
+  const subthreads = threads
     .filter((child) => !child.isArchived && child.parentThreadId === thread.id && child.id !== thread.id && !isSettled(child))
-    .sort(compareChildThreads(childSort)) : [];
-  const label = (
+    .sort(compareChildThreads(childSort));
+  return (
     <div className="flex flex-col gap-2">
       <div className="truncate text-xs font-semibold leading-4 text-popover-foreground">
         {threadDisplayTitle(thread)}
@@ -140,7 +162,7 @@ export function ThreadDetailsTooltip({
                       aria-label={`Open subthread: ${threadDisplayTitle(child)}`}
                       onClick={(event) => {
                         event.stopPropagation();
-                        setOpen(false);
+                        close();
                         actions.open(child.id);
                       }}
                       className="flex w-full min-w-0 items-start gap-2 rounded-sm text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -164,16 +186,6 @@ export function ThreadDetailsTooltip({
         <OpenPortDetails thread={thread} />
       </div>
     </div>
-  );
-
-  return (
-    <ThreadHoverCard
-      content={label}
-      open={visible}
-      onOpenChange={setOpen}
-    >
-      {children}
-    </ThreadHoverCard>
   );
 }
 
