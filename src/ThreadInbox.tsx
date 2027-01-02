@@ -87,6 +87,7 @@ import {
   pruneChildExpansion,
   safeSetItem,
 } from "./lib/safe-storage";
+import { SharedSidebarThreadsProvider } from "./shared-sidebar-threads";
 
 const ACTIVE_GROUPING_STORAGE_KEY = "bb-sidebar:active-grouping:v1";
 const ACTIVE_SORT_STORAGE_KEY = "bb-sidebar:active-sort:v1";
@@ -1168,6 +1169,7 @@ export function ThreadInbox({
   );
 
   return (
+    <SharedSidebarThreadsProvider threads={threads} projects={projects}>
     <WorkingSinceContext.Provider value={workingSince}>
     <SettledChildrenContext.Provider value={settledChildren}>
     <ChildThreadDisplayContext.Provider value={childDisplay}>
@@ -1407,6 +1409,7 @@ export function ThreadInbox({
     </ChildThreadDisplayContext.Provider>
     </SettledChildrenContext.Provider>
     </WorkingSinceContext.Provider>
+    </SharedSidebarThreadsProvider>
   );
 }
 

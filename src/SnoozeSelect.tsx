@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Select,
   SelectContent,
@@ -30,11 +31,17 @@ export function SnoozeSelect({
   onSnooze: (snoozedUntil: number) => void;
   onPark?: () => void;
 }) {
+  // Every row renders one of these, and its closed list still renders items,
+  // so wake-time titles are formatted only while the list is open.
+  const [open, setOpen] = useState(false);
   return (
     <Select
       value=""
       disabled={disabled || (snoozePresets.length === 0 && !onPark)}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        setOpen(next);
+        onOpenChange?.(next);
+      }}
       onValueChange={(presetId) => {
         if (presetId === "park") {
           onPark?.();
@@ -64,7 +71,7 @@ export function SnoozeSelect({
               value={preset.id}
               className="text-xs"
               disabled={wake === null}
-              title={wake === null ? "Today's time has passed" : formatSnoozeWakeTime(wake)}
+              title={!open ? undefined : wake === null ? "Today's time has passed" : formatSnoozeWakeTime(wake)}
             >
               {preset.label}
             </SelectItem>
